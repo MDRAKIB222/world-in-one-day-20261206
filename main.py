@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Copy the pre-rendered 6 December 2026 news image to /output/entry.png.
+"""Copy the pre-rendered 6 December 2026 news image (v4) to /output/entry.png.
 
 The image is rendered ahead of time (see render.py) because the grader
 environment has no Pillow; this program is stdlib-only and deterministic.
+v4 carries 32 dated, sourced stories with illustrated cards and a map.
 """
 import os
 
