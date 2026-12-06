@@ -84,7 +84,7 @@ txt(996, 144, "ALL TIMES AS REPORTED", F(B, 13), MUT, "ra")
 # ---------- stat strip ----------
 stats = [("5", "tankers ablaze,\nHormuz (Iran)"), ("8", "killed at Reko Diq\nmine, Pakistan"),
          ("12", "dead in Russian\nstrikes, Ukraine"), ("26", "dead, China tunnel\nfire toll reported"),
-         ("49.8%", "Barrow, Gambia\ncount 46% in"), ("1.5M", "under-16 accounts\nremoved, Australia")]
+         ("49.8%", "Barrow leads,\nGambia (46% in)"), ("1.5M", "under-16 accounts\nremoved, Australia")]
 for i, (n, lab) in enumerate(stats):
     x = 20 + i * 164
     rect(x, 168, x+156, 222, CARD, LINE, 1, 8)
@@ -193,29 +193,50 @@ def tanker(cx, cy, s, fire=True, seed=1):
             ell(px_-rad, py_-rad*0.72, px_+rad, py_+rad*0.72,
                 (shade, shade-4, shade+2, int(138 - t * 80)))
 
-tanker(sx+128, hz+30, 0.82, seed=3)          # distant, left
-tanker(sx+428, hz+44, 1.28, seed=5)          # mid, against the sun path
-tanker(sx+266, hz+78, 1.8, seed=7)          # hero foreground tanker
+tanker(sx+64, hz+24, 0.62, seed=3)           # five countable tankers
+tanker(sx+172, hz+32, 0.78, seed=11)
+tanker(sx+288, hz+42, 0.95, seed=7)         # centre, largest
+tanker(sx+404, hz+32, 0.78, seed=13)
+tanker(sx+498, hz+24, 0.62, seed=17)
 
-# jet silhouette with contrail + afterburner
-jx, jy = sx + 486, sy + 62
-for i in range(26):
-    t = i / 25
-    px_ = jx - 30 - t * 190; py_ = jy + 16 + t * 44 + math.sin(t * 5) * 3
-    rad = 1.4 + t * 4.2
-    ell(px_-rad, py_-rad*0.5, px_+rad, py_+rad*0.5, (240, 240, 246, int(118 - t * 92)))
-poly([(jx-30, jy+16), (jx+52, jy+2), (jx+76, jy+7), (jx+40, jy+13), (jx+56, jy+34),
-      (jx+30, jy+19), (jx-2, jy+30), (jx-12, jy+20), (jx-24, jy+26)], (24, 28, 40))
-ell(jx-38, jy+11, jx-24, jy+21, (255, 170, 70, 220))
-ell(jx-34, jy+13, jx-26, jy+19, (255, 236, 190, 255))
+# F-16 going down: nose-down silhouette, smoke trail, pilot under parachute
+jx, jy = sx + 446, sy + 104
+ang = math.radians(38)  # nose-down pitch
+def rot(px_, py_):
+    return (jx + px_ * math.cos(ang) - py_ * math.sin(ang),
+            jy + px_ * math.sin(ang) + py_ * math.cos(ang))
+# smoke trail behind the tail, up-left
+for i in range(30):
+    t = i / 29
+    px_ = jx - 34 - t * 168; py_ = jy - 22 - t * 78 + math.sin(t * 6) * 3
+    rad = 2.0 + t * 6.5
+    shade = int(46 + t * 60)
+    ell(px_-rad, py_-rad*0.55, px_+rad, py_+rad*0.55,
+        (shade, shade-4, shade+2, int(150 - t * 105)))
+jet_pts = [(-30, 0), (52, -14), (78, -8), (40, -2), (56, 20), (30, 4),
+           (-2, 14), (-12, 4), (-24, 10)]
+poly([rot(px_, py_) for px_, py_ in jet_pts], (24, 28, 40))
+fx, fy = rot(-30, 0)  # fire at the tail
+ell(fx-11, fy-7, fx+5, fy+7, (255, 150, 60, 230))
+ell(fx-7, fy-4, fx+2, fy+4, (255, 236, 190, 255))
+# parachute + pilot, lower-left of the jet
+pxx, pyy = sx + 362, sy + 126
+for dx in (-17, -9, 0, 9, 17):
+    line(pxx+dx, pyy - (17 - abs(dx)) * 0.55, pxx, pyy + 26, (235, 232, 224, 220), 1.6)
+poly([(pxx-19, pyy), (pxx-12, pyy-11), (pxx, pyy-15), (pxx+12, pyy-11), (pxx+19, pyy),
+      (pxx+10, pyy-3), (pxx, pyy-5), (pxx-10, pyy-3)], (232, 96, 40))
+ell(pxx-3.5, pyy+24, pxx+3.5, pyy+31, (24, 28, 40))          # helmet
+line(pxx, pyy+31, pxx, pyy+44, (24, 28, 40), 3.4)             # body
+line(pxx, pyy+44, pxx-5, pyy+54, (24, 28, 40), 2.6)           # legs
+line(pxx, pyy+44, pxx+5, pyy+54, (24, 28, 40), 2.6)
 # birds
 for bx, by in [(150, 292), (182, 282), (214, 296), (96, 312)]:
     line(bx-7, by, bx, by-4, (30, 30, 44, 200), 2); line(bx, by-4, bx+7, by, (30, 30, 44, 200), 2)
 
-# headline scrim + overlay
-scrim(sx, sy2-156, sx2, sy2, 205)
+# headline scrim (shortened so hulls/reflections survive) + overlay
+scrim(sx, sy2-118, sx2, sy2, 218)
 badge(sx+14, sy+14, 1)
-txt(sx+19, sy2-95, "MIDDLE EAST · ENERGY", F(B, 15), (10, 10, 16))
+rect(sx+12, sy2-100, sx+212, sy2-74, (6, 8, 16, 178), None, 1, 5)  # kicker band
 txt(sx+18, sy2-96, "MIDDLE EAST · ENERGY", F(B, 15), GOLD)
 txt(sx+16, sy2-74, "FIRE ON THE HORMUZ", F(B, 44), WHITE)
 scene = img
@@ -233,7 +254,7 @@ txt(hx+16, hy2-14, "Sources: Reuters · AP · CENTCOM · India shipping ministry
 # ---------- right lead panels ----------
 panels = [
     (2, "PAKISTAN · SECURITY", "8 killed at Reko Diq mine",
-     "Gunmen hit Barrick's copper-gold mine in Balochistan; 8+ dead incl. 3 foreigners.",
+     "Gunmen hit Barrick's copper-gold mine in Balochistan; 8 dead incl. 3 foreigners.",
      "Pakistan govt · Reuters"),
     (3, "UKRAINE · WAR", "12 dead; Kaniv dam targeted",
      "Russian missiles hit Kyiv and the Kaniv dam on the Dnipro, officials said Sunday.",
@@ -264,7 +285,7 @@ mid = [
      "Senate Democratic leader Chuck Schumer will not seek another term, ending a near-50-year Congress run.",
      "AP · NYT"),
     (8, "USA · JUSTICE", "First firing squad since 1961",
-     "Nidal Hasan, the Fort Hood shooter, was executed by firing squad in Texas.",
+     "Nidal Hasan, the Fort Hood shooter, was executed by a US military firing squad in Texas.",
      "AP · BBC"),
 ]
 for i, (n, kick, head, body, src) in enumerate(mid):
@@ -285,12 +306,12 @@ briefs = [
     "CHINA — Fujian tunnel-fire toll reaches 26. (CCTV)",
     "INDONESIA — Papua death toll rises to 62. (officials)",
     "ECUADOR — El Niño floods: 1 dead, 3 missing. (officials)",
-    "CHANNEL — Three migrants dead in two days. (France)",
+    "CHANNEL — Three migrants dead, reported Sunday. (France)",
     "AUSTRALIA — Surfer killed by shark in NSW. (police)",
     "AUSTRALIA — 1.5M under-16 accounts removed. (Meta)",
     "SCIENCE — Gaia's 2-billion-star map released. (ESA)",
     "SPACE — Europa Clipper buzzes Earth. (NASA)",
-    "F1 — Abu Dhabi finale: Hadjar starts on pole. (FIA)",
+    "F1 — Hadjar starts finale from pole (lap 5 Dec). (FIA)",
     "FOOTBALL — Barça 4–1 Celta; Raphinha's 100th. (LaLiga)",
     "FOOTBALL — Chelsea 3–0 Liverpool. (Premier League)",
     "BRITAIN — MI6 wants AI hotlines with China. (Guardian)",
