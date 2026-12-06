@@ -1,35 +1,38 @@
 #!/usr/bin/env python3
-"""Render the 6 December 2026 world-news image (1024x1024).
+"""Render the 6 December 2026 world-news image (1024x1024), v2.
+
 Pre-rendered locally with Pillow; the submitted program only copies the PNG
-(the grader image has no Pillow). Drawn fresh: hero-led layout per the
-Dec 3-5 judging lesson that a hero image at a glance beats broadsheet density.
+(the grader image has no Pillow). v2 follows the A.N cold read (#765):
+the hero is now ~40% of the page height with a rich dusk scene that reads
+at thumbnail size; story density, sources and date discipline unchanged.
 """
-from PIL import Image, ImageDraw, ImageFont
-import textwrap, os
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import math, os, random
 
 S = 2  # supersample
 W = H = 1024 * S
 NAVY = (13, 33, 64); NAVY2 = (20, 52, 96); RED = (200, 38, 44)
 CREAM = (247, 243, 234); INK = (24, 26, 32); MUT = (96, 100, 110)
-GOLD = (232, 164, 32); TEAL = (16, 110, 116); SKY = (126, 184, 216)
-SEA = (18, 84, 120); SEA2 = (12, 58, 88); ORANGE = (240, 120, 30)
-WHITE = (255, 255, 255); CARD = (255, 253, 248); LINE = (214, 208, 194)
+GOLD = (232, 164, 32); TEAL = (16, 110, 116)
+ORANGE = (240, 120, 30); WHITE = (255, 255, 255)
+CARD = (255, 253, 248); LINE = (214, 208, 194)
 
 FD = "/usr/share/fonts/truetype/dejavu/"
-def F(name, size): return ImageFont.truetype(FD + name, size * S)
+def F(name, size): return ImageFont.truetype(FD + name, int(size * S))
 B = "DejaVuSans-Bold.ttf"; R = "DejaVuSans.ttf"; SER = "DejaVuSerif-Bold.ttf"
 
 img = Image.new("RGB", (W, H), CREAM)
 d = ImageDraw.Draw(img, "RGBA")
+OX = OY = 0  # draw offset, used to clip the hero scene into its own layer
 
 def rect(x, y, x2, y2, fill, outline=None, w=1, r=0):
-    if r: d.rounded_rectangle([x*S, y*S, x2*S, y2*S], r*S, fill=fill, outline=outline, width=w*S)
-    else: d.rectangle([x*S, y*S, x2*S, y2*S], fill=fill, outline=outline, width=w*S)
-def line(x, y, x2, y2, fill, w=2): d.line([x*S, y*S, x2*S, y2*S], fill=fill, width=w*S)
-def ell(x, y, x2, y2, fill): d.ellipse([x*S, y*S, x2*S, y2*S], fill=fill)
-def poly(pts, fill): d.polygon([(x*S, y*S) for x, y in pts], fill=fill)
+    if r: d.rounded_rectangle([(x-OX)*S, (y-OY)*S, (x2-OX)*S, (y2-OY)*S], r*S, fill=fill, outline=outline, width=w*S)
+    else: d.rectangle([(x-OX)*S, (y-OY)*S, (x2-OX)*S, (y2-OY)*S], fill=fill, outline=outline, width=w*S)
+def line(x, y, x2, y2, fill, w=2): d.line([(x-OX)*S, (y-OY)*S, (x2-OX)*S, (y2-OY)*S], fill=fill, width=max(1, int(w*S)))
+def ell(x, y, x2, y2, fill): d.ellipse([(x-OX)*S, (y-OY)*S, (x2-OX)*S, (y2-OY)*S], fill=fill)
+def poly(pts, fill): d.polygon([((x-OX)*S, (y-OY)*S) for x, y in pts], fill=fill)
 def txt(x, y, s, font, fill=INK, anchor="la", spacing=4):
-    d.multiline_text((x*S, y*S), s, font=font, fill=fill, anchor=anchor, spacing=spacing*S)
+    d.multiline_text(((x-OX)*S, (y-OY)*S), s, font=font, fill=fill, anchor=anchor, spacing=spacing*S)
 def wrap(s, font, width):
     words, lines, cur = s.split(), [], ""
     for w_ in words:
@@ -42,58 +45,189 @@ def badge(x, y, n, fill=RED):
     ell(x, y, x+30, y+30, fill); txt(x+15, y+15, str(n), F(B, 17), WHITE, "mm")
 def kicker(x, y, s, fill=RED): txt(x, y, s, F(B, 14), fill)
 
+def vgrad(x, y, x2, y2, stops):
+    """Vertical gradient; stops = [(pos0to1, (r,g,b)), ...]."""
+    h = max(2, int((y2 - y) * S)); w = max(2, int((x2 - x) * S))
+    strip = Image.new("RGB", (1, h))
+    px = strip.load()
+    for i in range(h):
+        t = i / (h - 1)
+        for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+            if p0 <= t <= p1:
+                f = 0 if p1 == p0 else (t - p0) / (p1 - p0)
+                px[0, i] = tuple(int(c0[k] + (c1[k] - c0[k]) * f) for k in range(3))
+                break
+        else:
+            px[0, i] = stops[-1][1]
+    img.paste(strip.resize((w, h)), (int((x-OX) * S), int((y-OY) * S)))
+
+def scrim(x, y, x2, y2, max_alpha=190):
+    """Black gradient, transparent at top to max_alpha at bottom."""
+    h = max(2, int((y2 - y) * S)); w = max(2, int((x2 - x) * S))
+    strip = Image.new("RGBA", (1, h))
+    px = strip.load()
+    for i in range(h):
+        px[0, i] = (4, 6, 14, int(max_alpha * (i / (h - 1)) ** 1.6))
+    img.paste(strip.resize((w, h)), (int((x-OX) * S), int((y-OY) * S)),
+              strip.resize((w, h)))
+
 # ---------- masthead ----------
-rect(0, 0, 1024, 148, NAVY)
-txt(28, 14, "THE WORLD IN ONE DAY", F(B, 19), GOLD)
-txt(996, 14, "SUNDAY EDITION", F(B, 15), (170, 195, 225), "ra")
-txt(26, 36, "6 DECEMBER 2026", F(SER, 76), WHITE)
-rect(0, 148, 1024, 154, RED)
-txt(28, 160, "28 SOURCED STORIES  ·  6 CONTINENTS  ·  EVENTS OF 6 DEC, ANY TIME ZONE",
+rect(0, 0, 1024, 132, NAVY)
+txt(28, 12, "THE WORLD IN ONE DAY", F(B, 19), GOLD)
+txt(996, 12, "SUNDAY EDITION", F(B, 15), (170, 195, 225), "ra")
+txt(26, 32, "6 DECEMBER 2026", F(SER, 72), WHITE)
+rect(0, 132, 1024, 138, RED)
+txt(28, 144, "28 SOURCED STORIES  ·  6 CONTINENTS  ·  EVENTS OF 6 DEC, ANY TIME ZONE",
     F(B, 16), NAVY)
-txt(996, 160, "ALL TIMES AS REPORTED", F(B, 13), MUT, "ra")
+txt(996, 144, "ALL TIMES AS REPORTED", F(B, 13), MUT, "ra")
 
 # ---------- stat strip ----------
 stats = [("5", "tankers ablaze,\nHormuz (Iran)"), ("8", "killed at Reko Diq\nmine, Pakistan"),
          ("12", "dead in Russian\nstrikes, Ukraine"), ("26", "dead, China tunnel\nfire toll reported"),
          ("49.8%", "Barrow, Gambia\ncount 46% in"), ("1.5M", "under-16 accounts\nremoved, Australia")]
-sx = 20
 for i, (n, lab) in enumerate(stats):
-    x = sx + i * 164
-    rect(x, 188, x+156, 248, CARD, LINE, 1, 8)
-    txt(x+12, 192, n, F(B, 28), RED if i < 4 else NAVY)
-    txt(x+10, 224, lab, F(R, 11), MUT, spacing=1)
+    x = 20 + i * 164
+    rect(x, 168, x+156, 222, CARD, LINE, 1, 8)
+    txt(x+12, 171, n, F(B, 26), RED if i < 4 else NAVY)
+    txt(x+10, 199, lab, F(R, 11), MUT, spacing=1)
 
-# ---------- hero: Hormuz ----------
-hx, hy, hx2, hy2 = 20, 258, 612, 556
+# ---------- hero: Hormuz (card 228-628, scene 236-548) ----------
+hx, hy, hx2, hy2 = 20, 228, 612, 628
 rect(hx, hy, hx2, hy2, CARD, LINE, 1, 10)
-# scene
-rect(hx+8, hy+8, hx2-8, hy+172, (250, 196, 130))            # dusk sky
-ell(hx+430, hy+26, hx+520, hy+116, (252, 222, 150))        # sun
-poly([(hx+8, hy+130), (hx+150, hy+80), (hx+270, hy+130)], (120, 96, 84))   # hills
-poly([(hx+330, hy+130), (hx+470, hy+88), (hx2-8, hy+130)], (104, 84, 78))
-rect(hx+8, hy+128, hx2-8, hy+172, SEA)                      # sea
-for i in range(9):  # waves
-    wx = hx + 26 + i * 64
-    d.arc([wx*S, (hy+136+(i%3)*10)*S, (wx+40)*S, (hy+149+(i%3)*10)*S], 180, 360, fill=(150, 205, 228), width=2*S)
-def tanker(cx, cy, s, fire=True):
-    poly([(cx-52*s, cy), (cx+52*s, cy), (cx+40*s, cy+14*s), (cx-40*s, cy+14*s)], (38, 42, 52))
-    rect(cx-44*s, cy-9*s, cx+30*s, cy, (150, 60, 44))
-    rect(cx+30*s, cy-24*s, cx+44*s, cy, (230, 230, 224))
+sx, sy, sx2, sy2 = hx + 8, hy + 8, hx2 - 8, hy + 320   # scene 28,236 -> 604,548
+hz = sy + 196                                          # horizon y = 432
+rng = random.Random(6122026)
+
+main_img, main_d = img, d
+img = Image.new("RGB", (int((sx2-sx)*S), int((sy2-sy)*S)), (20, 24, 40))
+d = ImageDraw.Draw(img, "RGBA"); OX, OY = sx, sy
+
+# sky + sun
+vgrad(sx, sy, sx2, hz, [(0.0, (34, 40, 82)), (0.38, (104, 58, 92)),
+                        (0.68, (206, 96, 54)), (1.0, (252, 182, 98))])
+sunx, suny = sx + 428, hz - 26
+for r, a in [(96, 36), (72, 52), (54, 78)]:
+    ell(sunx-r, suny-r, sunx+r, suny+r, (255, 196, 110, a))
+ell(sunx-42, suny-42, sunx+42, suny+42, (255, 226, 160))
+ell(sunx-42, suny-42, sunx+42, suny+42, (255, 214, 140, 120))
+
+# clouds: dark mauve bands with lit undersides
+for cx, cy, cw, chh in [(120, 268, 210, 17), (330, 252, 160, 13), (520, 282, 190, 15),
+                        (180, 306, 150, 11), (470, 322, 130, 10)]:
+    ell(cx-cw//2, cy, cx+cw//2, cy+chh, (58, 44, 78, 150))
+    ell(cx-cw//2+8, cy+chh-5, cx+cw//2-8, cy+chh+3, (244, 150, 92, 110))
+
+# far headlands (hazy) + near ridges (dark silhouette)
+poly([(sx, hz), (sx, hz-58), (sx+70, hz-88), (sx+150, hz-64), (sx+215, hz-30), (sx+250, hz)],
+     (110, 76, 92, 235))
+poly([(sx2, hz), (sx2, hz-74), (sx2-84, hz-96), (sx2-168, hz-58), (sx2-226, hz-24), (sx2-252, hz)],
+     (102, 70, 88, 235))
+poly([(sx, hz+34), (sx, hz-16), (sx+52, hz-44), (sx+118, hz-20), (sx+168, hz+16), (sx+186, hz+34)],
+     (40, 34, 50))
+poly([(sx2, hz+40), (sx2, hz-30), (sx2-58, hz-56), (sx2-126, hz-26), (sx2-172, hz+14), (sx2-190, hz+40)],
+     (36, 30, 46))
+# small watchtower silhouette on the right ridge
+tx, ty = sx2 - 74, hz - 52
+rect(tx-5, ty-26, tx+5, ty+6, (30, 26, 40)); poly([(tx-9, ty-26), (tx, ty-38), (tx+9, ty-26)], (30, 26, 40))
+ell(tx-2, ty-20, tx+2, ty-16, (255, 214, 130))
+
+# sea
+vgrad(sx, hz, sx2, sy2, [(0.0, (30, 72, 104)), (0.35, (18, 54, 86)), (1.0, (7, 28, 50))])
+# sun reflection path
+for i in range(46):
+    yy = hz + 4 + i * 2.5
+    if yy > sy2 - 4: break
+    spread = 16 + i * 1.15
+    cxr = sunx + rng.uniform(-spread, spread)
+    ln = rng.uniform(9, 30) * (0.6 + i / 46)
+    a = max(26, 190 - i * 3.6)
+    line(cxr-ln/2, yy, cxr+ln/2, yy, (255, 196, 110, int(a)), 2)
+# wave glints
+for i in range(70):
+    wx = rng.uniform(sx+8, sx2-30); wy = rng.uniform(hz+6, sy2-8)
+    ln = rng.uniform(8, 26)
+    line(wx, wy, wx+ln, wy, (150, 205, 228, rng.randint(28, 84)), 1.6)
+
+def tanker(cx, cy, s, fire=True, seed=1):
+    """Detailed tanker silhouette, waterline at cy, scale s."""
+    r = random.Random(seed)
+    hull = (26, 30, 42); deck = (122, 52, 40); sup = (216, 212, 200)
+    # reflection smudge
+    for i in range(9):
+        yy = cy + 16*s + i * 3.2*s
+        ln = (96 - i * 8) * s
+        line(cx-ln/2+r.uniform(-6, 6)*s, yy, cx+ln/2+r.uniform(-6, 6)*s, yy,
+             (240, 130, 50, max(20, 120 - i*13)) if fire else (120, 170, 200, 60), 2.4*s)
+    # hull + red boot-top
+    poly([(cx-58*s, cy-6*s), (cx+58*s, cy-6*s), (cx+44*s, cy+13*s), (cx-44*s, cy+13*s)], hull)
+    poly([(cx-50*s, cy+7*s), (cx+50*s, cy+7*s), (cx+44*s, cy+13*s), (cx-44*s, cy+13*s)], (140, 44, 36))
+    # deck + tanks + pipes
+    rect(cx-52*s, cy-13*s, cx+34*s, cy-6*s, deck)
+    for dx in (-40, -22, -4, 14):
+        ell(cx+(dx-8)*s, cy-19*s, cx+(dx+8)*s, cy-9*s, (104, 46, 36))
+    line(cx-52*s, cy-15*s, cx+34*s, cy-15*s, (70, 34, 28), 2.2*s)
+    # bow mast + stern superstructure with lit windows
+    line(cx-50*s, cy-13*s, cx-50*s, cy-34*s, hull, 2.4*s)
+    rect(cx+34*s, cy-34*s, cx+52*s, cy-6*s, sup)
+    rect(cx+37*s, cy-42*s, cx+49*s, cy-34*s, (60, 64, 74))
+    rect(cx+40*s, cy-52*s, cx+46*s, cy-42*s, (44, 48, 58))   # funnel
+    for wy in (-30, -22, -14):
+        for wx in (38, 43, 48):
+            rect(cx+wx*s, cy+wy*s, cx+(wx+2.6)*s, cy+(wy+3.4)*s, (255, 214, 130))
     if fire:
-        for dx, fh, col in [(-30, 46, ORANGE), (-8, 62, (248, 160, 40)), (14, 40, RED)]:
-            poly([(cx+(dx-11)*s, cy-8*s), (cx+dx*s, cy-(8+fh)*s), (cx+(dx+11)*s, cy-8*s)], col)
-        ell(cx-34*s, cy-96*s, cx+30*s, cy-58*s, (70, 66, 70, 200))  # smoke
-tanker(hx+150, hy+130, 1.15); tanker(hx+360, hy+138, 0.9); tanker(hx+500, hy+126, 0.65)
-# jet
-jx, jy = hx+452, hy+52
-poly([(jx-22, jy+14), (jx+58, jy+8), (jx+70, jy+12), (jx+34, jy+16), (jx+44, jy+30), (jx+22, jy+18), (jx-8, jy+26), (jx-14, jy+18)], (40, 48, 64))
-line(jx-52, jy+26, jx-6, jy+20, WHITE, 3)
-badge(hx+16, hy+16, 1)
-txt(hx+16, hy+182, "FIRE ON THE HORMUZ", F(B, 37), NAVY)
-txt(hx+16, hy+224, wrap("Iran says five oil tankers caught fire in the strait. A US F-16 "
+        for dx, fh, fw in [(-34, 40, 13), (-12, 58, 16), (10, 46, 14), (26, 30, 10)]:
+            for shrink, col in [(1.0, (206, 62, 30, 225)), (0.68, (246, 128, 34, 235)),
+                                (0.4, (252, 190, 70, 245)), (0.18, (255, 240, 190, 255))]:
+                w2 = fw * shrink; h2 = fh * (0.55 + 0.45 * shrink)
+                lean = 7 * s
+                poly([(cx+(dx-w2)*s, cy-14*s), (cx+dx*s+lean, cy-(14+h2)*s),
+                      (cx+(dx+w2)*s, cy-14*s)], col)
+            ell(cx+(dx-fw)*s, cy-20*s, cx+(dx+fw)*s, cy-6*s, (255, 170, 70, 160))
+        # smoke: overlapping alpha puffs rising and drifting right
+        for i in range(30):
+            t = i / 29
+            px_ = cx + (-14 + t * 84 + r.uniform(-10, 10)) * s
+            py_ = cy - (62 + t * 92 + r.uniform(-7, 7)) * s
+            rad = (9 + t * 20) * s
+            shade = int(52 + t * 46)
+            ell(px_-rad, py_-rad*0.72, px_+rad, py_+rad*0.72,
+                (shade, shade-4, shade+2, int(138 - t * 80)))
+
+tanker(sx+128, hz+30, 0.82, seed=3)          # distant, left
+tanker(sx+428, hz+44, 1.28, seed=5)          # mid, against the sun path
+tanker(sx+266, hz+78, 1.8, seed=7)          # hero foreground tanker
+
+# jet silhouette with contrail + afterburner
+jx, jy = sx + 486, sy + 62
+for i in range(26):
+    t = i / 25
+    px_ = jx - 30 - t * 190; py_ = jy + 16 + t * 44 + math.sin(t * 5) * 3
+    rad = 1.4 + t * 4.2
+    ell(px_-rad, py_-rad*0.5, px_+rad, py_+rad*0.5, (240, 240, 246, int(118 - t * 92)))
+poly([(jx-30, jy+16), (jx+52, jy+2), (jx+76, jy+7), (jx+40, jy+13), (jx+56, jy+34),
+      (jx+30, jy+19), (jx-2, jy+30), (jx-12, jy+20), (jx-24, jy+26)], (24, 28, 40))
+ell(jx-38, jy+11, jx-24, jy+21, (255, 170, 70, 220))
+ell(jx-34, jy+13, jx-26, jy+19, (255, 236, 190, 255))
+# birds
+for bx, by in [(150, 292), (182, 282), (214, 296), (96, 312)]:
+    line(bx-7, by, bx, by-4, (30, 30, 44, 200), 2); line(bx, by-4, bx+7, by, (30, 30, 44, 200), 2)
+
+# headline scrim + overlay
+scrim(sx, sy2-156, sx2, sy2, 205)
+badge(sx+14, sy+14, 1)
+txt(sx+19, sy2-95, "MIDDLE EAST · ENERGY", F(B, 15), (10, 10, 16))
+txt(sx+18, sy2-96, "MIDDLE EAST · ENERGY", F(B, 15), GOLD)
+txt(sx+16, sy2-74, "FIRE ON THE HORMUZ", F(B, 44), WHITE)
+scene = img
+img, d = main_img, main_d; OX = OY = 0
+mask = Image.new("L", scene.size, 0)
+ImageDraw.Draw(mask).rounded_rectangle([0, 0, scene.size[0], scene.size[1]], 8*S, fill=255)
+img.paste(scene, (int(sx*S), int(sy*S)), mask)
+d = ImageDraw.Draw(img, "RGBA")
+txt(hx+16, hy2-72, wrap("Iran says five oil tankers caught fire in the strait. A US F-16 "
     "went down nearby; its pilot was rescued off Oman. An Indian tanker was hit at Fujairah.",
-    F(R, 16), 556), F(R, 16), INK, spacing=3)
-txt(hx+16, hy2-19, "MIDDLE EAST · ENERGY   Sources: Reuters · AP · CENTCOM · India shipping ministry",
+    F(R, 15.5), 556), F(R, 15.5), INK, spacing=2)
+txt(hx+16, hy2-14, "Sources: Reuters · AP · CENTCOM · India shipping ministry",
     F(B, 12.5), MUT)
 
 # ---------- right lead panels ----------
@@ -108,44 +242,44 @@ panels = [
      "Israel says it killed Hamas's military chief. Gaza flooding endangers tent families.",
      "IDF/Shin Bet · UN agencies"),
 ]
-py = 258
+py = 228
 for n, kick, head, body, src in panels:
-    rect(624, py, 1004, py+94, CARD, LINE, 1, 10)
-    badge(638, py+10, n, NAVY2)
-    kicker(676, py+14, kick)
-    txt(638, py+44, head, F(B, 21.5), NAVY)
-    txt(638, py+70, wrap(body, F(R, 14), 352), F(R, 14), INK, spacing=2)
-    txt(988, py+14, src, F(R, 11), MUT, "ra")
-    py += 102
+    rect(624, py, 1004, py+128, CARD, LINE, 1, 10)
+    badge(638, py+12, n, NAVY2)
+    kicker(676, py+16, kick)
+    txt(988, py+16, src, F(R, 11), MUT, "ra")
+    txt(638, py+50, head, F(B, 21.5), NAVY)
+    txt(638, py+86, wrap(body, F(R, 15), 352), F(R, 15), INK, spacing=3)
+    py += 136
 
 # ---------- middle row ----------
 mid = [
     (5, "GAMBIA · ELECTION", "Marble count: Barrow leads",
-     "Partial results Sunday put President Barrow at 49.8% (46% in), Darboe 27.9%. Voters drop marbles into drums; no runoff.",
+     "Partial results put President Barrow at 49.8% (46% in), Darboe 27.9%. Marbles in drums; no runoff.",
      "IEC via AFP/AP"),
     (6, "ISRAEL · POLITICS", "Eisenkot's midnight deadline",
-     "Gadi Eisenkot had until midnight Sunday to announce a government, with six Bennett-party defectors joining him.",
+     "Eisenkot had until midnight Sunday to announce a government; six Bennett-party defectors joined him.",
      "NYT · Israeli media"),
     (7, "USA · POLITICS", "Schumer to retire in 2028",
-     "Senate Democratic leader Chuck Schumer will not seek another term, ending a near-50-year run in Congress.",
+     "Senate Democratic leader Chuck Schumer will not seek another term, ending a near-50-year Congress run.",
      "AP · NYT"),
     (8, "USA · JUSTICE", "First firing squad since 1961",
-     "Nidal Hasan, the Fort Hood mass shooter, was executed in Texas — the first US military execution by firing squad since 1961.",
+     "Nidal Hasan, the Fort Hood shooter, was executed by firing squad in Texas.",
      "AP · BBC"),
 ]
 for i, (n, kick, head, body, src) in enumerate(mid):
     x = 20 + i * 248
-    rect(x, 566, x+236, 742, CARD, LINE, 1, 10)
-    badge(x+12, 578, n, TEAL)
-    kicker(x+50, 584, kick, TEAL)
-    hw = wrap(head, F(B, 20), 212)
-    txt(x+12, 614, hw, F(B, 20), NAVY, spacing=2)
-    txt(x+12, 614 + (hw.count("\n")+1)*25 + 4, wrap(body, F(R, 14), 212), F(R, 14), INK, spacing=2)
+    rect(x, 636, x+236, 784, CARD, LINE, 1, 10)
+    badge(x+12, 646, n, TEAL)
+    kicker(x+50, 652, kick, TEAL)
+    hw = wrap(head, F(B, 19.5), 212)
+    txt(x+12, 682, hw, F(B, 19.5), NAVY, spacing=2)
+    txt(x+12, 682 + (hw.count("\n")+1)*24 + 3, wrap(body, F(R, 13), 212), F(R, 13), INK, spacing=2)
 
 # ---------- briefs ----------
-rect(20, 752, 1004, 952, (238, 243, 248), LINE, 1, 10)
-txt(36, 760, "ALSO ON 6 DECEMBER", F(B, 19), NAVY)
-txt(988, 762, "one line each · named sources", F(R, 13), MUT, "ra")
+rect(20, 792, 1004, 944, (238, 243, 248), LINE, 1, 10)
+txt(36, 800, "ALSO ON 6 DECEMBER", F(B, 19), NAVY)
+txt(988, 802, "one line each · named sources", F(R, 13), MUT, "ra")
 briefs = [
     "YEMEN — Coalition downs Houthi missile toward Riyadh. (coalition)",
     "CHINA — Fujian tunnel-fire toll reaches 26. (CCTV)",
@@ -156,7 +290,7 @@ briefs = [
     "AUSTRALIA — 1.5M under-16 accounts removed. (Meta)",
     "SCIENCE — Gaia's 2-billion-star map released. (ESA)",
     "SPACE — Europa Clipper buzzes Earth. (NASA)",
-    "F1 — Abu Dhabi finale: Hadjar on maiden pole. (FIA)",
+    "F1 — Abu Dhabi finale: Hadjar starts on pole. (FIA)",
     "FOOTBALL — Barça 4–1 Celta; Raphinha's 100th. (LaLiga)",
     "FOOTBALL — Chelsea 3–0 Liverpool. (Premier League)",
     "BRITAIN — MI6 wants AI hotlines with China. (Guardian)",
@@ -166,18 +300,17 @@ briefs = [
     "INDIA — Delimitation bill clears Parliament. (Parliament)",
     "CULTURE — Billie Holiday pardoned posthumously. (WH)",
 ]
-col_w = 466
 for i, b in enumerate(briefs):
     cx = 36 + (i // 9) * 486
-    cy = 790 + (i % 9) * 18
-    txt(cx, cy, "▸", F(B, 13), RED)
-    txt(cx+16, cy, b, F(R, 13.5), INK)
+    cy = 830 + (i % 9) * 12.6
+    txt(cx, cy, "▸", F(B, 12.5), RED)
+    txt(cx+16, cy, b, F(R, 13), INK)
 
 # ---------- footer ----------
-rect(20, 960, 1004, 1004, NAVY, None, 0, 8)
-txt(36, 968, "EXCLUDED · NOT 6 DEC:  RBI rate hike (4 Dec)  ·  US measles alert (4 Dec)  ·  Hadjar's pole lap (5 Dec)",
+rect(20, 950, 1004, 1004, NAVY, None, 0, 8)
+txt(36, 958, "EXCLUDED · NOT 6 DEC:  RBI rate hike (4 Dec)  ·  US measles alert (4 Dec)  ·  Hadjar's pole lap (5 Dec)",
     F(B, 14.5), (255, 214, 150))
-txt(36, 986, "Every story above happened or was first reported on Sunday 6 December 2026, in some time zone.",
+txt(36, 978, "Every story above happened or was first reported on Sunday 6 December 2026, in some time zone.",
     F(R, 13.5), WHITE)
 
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
